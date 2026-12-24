@@ -49,6 +49,11 @@
       touch-action: manipulation;
     }
 
+    canvas:focus-visible {
+      outline: 2px solid #a67539;
+      outline-offset: -5px;
+    }
+
     .caption {
       display: flex;
       justify-content: space-between;
@@ -68,7 +73,7 @@
 <body>
   <main aria-label="Chronicle Astrolabe game">
     <div class="frame">
-      <canvas id="game" width="960" height="600" aria-label="Chronicle Astrolabe game canvas">
+      <canvas id="game" width="960" height="600" tabindex="0" aria-label="Game area. Use arrow keys to select and rotate altitude rings.">
         Your browser does not support the HTML canvas element.
       </canvas>
     </div>
@@ -88,6 +93,15 @@
       const HEIGHT = 600;
       const TARGET_COUNT = 5;
       const ROUND_SECONDS = 30;
+      const MIN_RING_ANGLE = -90;
+      const MAX_RING_ANGLE = 90;
+      const RING_SCALES = [
+        { size: 1, label: "OUTER HORIZON", color: "#a67539", width: 2.5 },
+        { size: .94, label: "EQUATORIAL", color: "rgba(111, 75, 39, .72)", width: 1 },
+        { size: .78, label: "MERIDIAN", color: "rgba(111, 75, 39, .82)", width: 1.4 },
+        { size: .61, label: "ALTITUDE", color: "rgba(111, 75, 39, .7)", width: 1 },
+        { size: .37, label: "INNER ORBIT", color: "rgba(141, 73, 55, .64)", width: 1 }
+      ];
 
       const palette = {
         ink: "#39291d",
@@ -109,7 +123,10 @@
         elapsed: 0,
         stars: [],
         pointer: { x: -100, y: -100 },
-        buttons: []
+        buttons: [],
+        ringAngles: RING_SCALES.map(() => 0),
+        selectedRing: 0,
+        drag: null
       };
 
       let seed = 7319;
@@ -272,47 +289,68 @@
         ctx.fill();
       }
 
-      function drawAstrolabe(cx, cy, radius, turn = 0, bearings = []) {
+      function drawAstrolabe(cx, cy, radius, turn = 0, bearings = [], ringControl = null) {
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(turn);
-        const rings = [
-          { size: 1, color: palette.gold, width: 2.5 },
-          { size: .94, color: "rgba(111, 75, 39, .72)", width: 1 },
-          { size: .78, color: "rgba(111, 75, 39, .82)", width: 1.4 },
-          { size: .61, color: "rgba(111, 75, 39, .7)", width: 1 },
-          { size: .37, color: "rgba(141, 73, 55, .64)", width: 1 }
-        ];
-        rings.forEach(ring => {
+        RING_SCALES.forEach((ring, index) => {
+          const angle = turn + (ringControl ? ringControl.angles[index] * Math.PI / 180 : 0);
+          const selected = ringControl && ringControl.selected === index;
+          const ringRadius = radius * ring.size;
+          ctx.save();
+          ctx.rotate(angle);
           ctx.beginPath();
-          ctx.arc(0, 0, radius * ring.size, 0, Math.PI * 2);
-          ctx.strokeStyle = ring.color;
-          ctx.lineWidth = ring.width;
+          ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = selected ? palette.red : ring.color;
+          ctx.lineWidth = selected ? Math.max(2, ring.width + 1) : ring.width;
+          if (selected) {
+            ctx.shadowColor = "rgba(141, 73, 55, .62)";
+            ctx.shadowBlur = 8;
+          }
+          ctx.stroke();
+
+          const divisions = index === 0 ? 72 : 24;
+          for (let i = 0; i < divisions; i++) {
+            const tickAngle = i * Math.PI * 2 / divisions;
+            const major = i % (index === 0 ? 6 : 4) === 0;
+            const outer = ringRadius;
+            const length = major ? (index === 0 ? 12 : 8) : (index === 0 ? 3 : 4);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(tickAngle) * (outer - length), Math.sin(tickAngle) * (outer - length));
+            ctx.lineTo(Math.cos(tickAngle) * outer, Math.sin(tickAngle) * outer);
+            ctx.strokeStyle = major ? palette.red : "rgba(111, 75, 39, .65)";
+            ctx.lineWidth = major ? 1.1 : .8;
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(-5, -ringRadius + 2);
+          ctx.lineTo(0, -ringRadius - (selected ? 9 : 6));
+          ctx.lineTo(5, -ringRadius + 2);
+          ctx.closePath();
+          ctx.fillStyle = selected ? palette.red : palette.gold;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.beginPath();
+          ctx.moveTo(0, -ringRadius - 3);
+          ctx.lineTo(0, -ringRadius - 10);
+          ctx.strokeStyle = "rgba(57, 41, 29, .55)";
+          ctx.lineWidth = 1;
           ctx.stroke();
         });
 
-        for (let i = 0; i < 72; i++) {
-          const angle = i * Math.PI / 36;
-          const outer = radius * .98;
-          const length = i % 6 === 0 ? 12 : i % 2 === 0 ? 7 : 3;
-          const inner = outer - length;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
-          ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-          ctx.strokeStyle = i % 6 === 0 ? palette.red : "rgba(111, 75, 39, .65)";
-          ctx.lineWidth = i % 6 === 0 ? 1.25 : .8;
-          ctx.stroke();
-        }
-
+        ctx.save();
+        ctx.rotate(turn);
         ctx.beginPath();
         ctx.moveTo(-radius * .7, radius * .7);
         ctx.lineTo(radius * .7, -radius * .7);
         ctx.strokeStyle = "rgba(111, 75, 39, .52)";
         ctx.lineWidth = 1;
         ctx.stroke();
+        ctx.restore();
 
         bearings.forEach(bearing => {
-          const angle = bearing.angle - turn;
+          const angle = bearing.angle;
           const start = radius * .63;
           const end = radius * .94;
           ctx.beginPath();
@@ -339,12 +377,15 @@
           });
         }
 
+        ctx.save();
+        ctx.rotate(turn);
         ctx.beginPath();
         ctx.moveTo(0, -radius * .82);
         ctx.lineTo(0, radius * .82);
         ctx.strokeStyle = palette.red;
         ctx.lineWidth = 1.5;
         ctx.stroke();
+        ctx.restore();
 
         ctx.beginPath();
         ctx.arc(0, 0, radius * .12, 0, Math.PI * 2);
@@ -391,6 +432,9 @@
         game.remaining = ROUND_SECONDS;
         game.elapsed = 0;
         game.stars = [];
+        game.ringAngles = RING_SCALES.map(() => 0);
+        game.selectedRing = 0;
+        game.drag = null;
         for (let i = 0; i < TARGET_COUNT; i++) {
           game.stars.push({
             angle: random() * Math.PI * 2,
@@ -403,10 +447,32 @@
         game.state = "playing";
       }
 
-      function handlePointer(event) {
+      function pointerPosition(event) {
         const rect = canvas.getBoundingClientRect();
-        game.pointer.x = (event.clientX - rect.left) * WIDTH / rect.width;
-        game.pointer.y = (event.clientY - rect.top) * HEIGHT / rect.height;
+        return {
+          x: (event.clientX - rect.left) * WIDTH / rect.width,
+          y: (event.clientY - rect.top) * HEIGHT / rect.height
+        };
+      }
+
+      function ringAtPoint(x, y) {
+        const distance = Math.hypot(x - WIDTH / 2, y - 324);
+        let nearest = -1;
+        let nearestDifference = 7;
+        RING_SCALES.forEach((ring, index) => {
+          const difference = Math.abs(distance - 190 * ring.size);
+          if (difference < nearestDifference) {
+            nearest = index;
+            nearestDifference = difference;
+          }
+        });
+        return nearest;
+      }
+
+      function handlePointer(event) {
+        const point = pointerPosition(event);
+        game.pointer.x = point.x;
+        game.pointer.y = point.y;
         if (game.state !== "playing") {
           const button = game.buttons.find(item =>
             game.pointer.x >= item.x - item.width / 2
@@ -428,12 +494,24 @@
             if (star.found) continue;
             const x = cx + Math.cos(star.angle) * star.orbit;
             const y = cy + Math.sin(star.angle) * star.orbit * .62;
-            if (Math.hypot(game.pointer.x - x, game.pointer.y - y) < 28) {
+            if (Math.hypot(point.x - x, point.y - y) < 28) {
               star.found = true;
               game.collected++;
               if (game.collected === TARGET_COUNT) game.state = "victory";
               return;
             }
+          }
+          const ring = ringAtPoint(point.x, point.y);
+          if (ring >= 0) {
+            game.selectedRing = ring;
+            game.drag = {
+              ring,
+              pointerAngle: Math.atan2(point.y - cy, point.x - cx),
+              startAngle: game.ringAngles[ring],
+              pointerId: event.pointerId
+            };
+            canvas.focus();
+            canvas.setPointerCapture(event.pointerId);
           }
         }
       }
@@ -481,10 +559,10 @@
 
         const cx = WIDTH / 2;
         const cy = 324;
-        drawAstrolabe(cx, cy, 190, game.elapsed * .018, game.stars.map(star => ({
+        drawAstrolabe(cx, cy, 190, 0, game.stars.map(star => ({
           angle: Math.atan2(Math.sin(star.angle) * .62, Math.cos(star.angle)),
           found: star.found
-        })));
+        })), { angles: game.ringAngles, selected: game.selectedRing });
         ctx.save();
         ctx.setLineDash([3, 7]);
         ctx.strokeStyle = "rgba(111, 75, 39, .45)";
@@ -502,7 +580,13 @@
           ctx.fill();
           drawStar(x, y, star.size, star.size * .42, i % 2 ? palette.red : palette.gold, game.elapsed * .1);
         });
-        text("Click each star to record it in the margin.", WIDTH / 2, 534, 15, palette.fadedInk, { italic: true });
+        const ring = RING_SCALES[game.selectedRing];
+        const angle = game.ringAngles[game.selectedRing];
+        const angleText = `${angle > 0 ? "+" : ""}${Math.round(angle)}°`;
+        text(`RING ${game.selectedRing + 1} / ${RING_SCALES.length}  ·  ${ring.label}  ·  ${angleText}`,
+          WIDTH / 2, 526, 13, palette.red, { spacing: 1 });
+        text("Click a ring to select · drag or use ← → to rotate · ↑ ↓ select",
+          WIDTH / 2, 550, 12, palette.fadedInk, { italic: true });
       }
 
       function drawEndState(won) {
@@ -547,23 +631,59 @@
       }
 
       canvas.addEventListener("pointermove", event => {
-        const rect = canvas.getBoundingClientRect();
-        game.pointer.x = (event.clientX - rect.left) * WIDTH / rect.width;
-        game.pointer.y = (event.clientY - rect.top) * HEIGHT / rect.height;
+        const point = pointerPosition(event);
+        game.pointer.x = point.x;
+        game.pointer.y = point.y;
+        if (game.state === "playing" && game.drag) {
+          const angle = Math.atan2(point.y - 324, point.x - WIDTH / 2);
+          const difference = Math.atan2(
+            Math.sin(angle - game.drag.pointerAngle),
+            Math.cos(angle - game.drag.pointerAngle)
+          ) * 180 / Math.PI;
+          game.ringAngles[game.drag.ring] = Math.max(MIN_RING_ANGLE,
+            Math.min(MAX_RING_ANGLE, game.drag.startAngle + difference));
+        }
         const isOverButton = game.buttons.some(button =>
           game.pointer.x >= button.x - button.width / 2
           && game.pointer.x <= button.x + button.width / 2
           && game.pointer.y >= button.y - button.height / 2
           && game.pointer.y <= button.y + button.height / 2
         );
-        canvas.style.cursor = isOverButton || game.state === "playing" ? "pointer" : "default";
+        const overRing = game.state === "playing" && ringAtPoint(point.x, point.y) >= 0;
+        canvas.style.cursor = game.drag ? "grabbing" : isOverButton ? "pointer" : overRing ? "grab" : "default";
       });
       canvas.addEventListener("pointerleave", () => {
-        game.pointer.x = -100;
-        game.pointer.y = -100;
+        if (!game.drag) {
+          game.pointer.x = -100;
+          game.pointer.y = -100;
+        }
       });
       canvas.addEventListener("pointerdown", handlePointer);
+      canvas.addEventListener("pointerup", event => {
+        if (game.drag && game.drag.pointerId === event.pointerId) game.drag = null;
+      });
+      canvas.addEventListener("pointercancel", () => {
+        game.drag = null;
+      });
+      canvas.addEventListener("lostpointercapture", () => {
+        game.drag = null;
+      });
       window.addEventListener("keydown", event => {
+        if (game.state === "playing") {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            const direction = event.key === "ArrowRight" ? 1 : -1;
+            const angle = game.ringAngles[game.selectedRing] + direction * 2;
+            game.ringAngles[game.selectedRing] = Math.max(MIN_RING_ANGLE, Math.min(MAX_RING_ANGLE, angle));
+          } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            const direction = event.key === "ArrowUp" ? 1 : -1;
+            game.selectedRing = Math.max(0, Math.min(RING_SCALES.length - 1, game.selectedRing + direction));
+          } else if (/^[1-5]$/.test(event.key)) {
+            game.selectedRing = Number(event.key) - 1;
+          }
+          return;
+        }
         if ((event.key === "Enter" || event.key === " ") && (game.state === "menu" || game.state === "instructions")) {
           event.preventDefault();
           resetGame();
