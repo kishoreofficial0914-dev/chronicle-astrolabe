@@ -108,7 +108,8 @@
         lastTime: 0,
         elapsed: 0,
         stars: [],
-        pointer: { x: -100, y: -100 }
+        pointer: { x: -100, y: -100 },
+        buttons: []
       };
 
       let seed = 7319;
@@ -249,19 +250,26 @@
         ctx.restore();
       }
 
-      function drawButton(label, y, hint) {
-        const x = WIDTH / 2;
-        const w = 224;
-        const h = 54;
-        const hovered = game.pointer.x >= x - w / 2 && game.pointer.x <= x + w / 2
-          && game.pointer.y >= y - h / 2 && game.pointer.y <= y + h / 2;
+      function drawButton(label, y, action, options = {}) {
+        const button = {
+          label,
+          action,
+          x: options.x || WIDTH / 2,
+          y,
+          width: options.width || 230,
+          height: options.height || 46
+        };
+        const left = button.x - button.width / 2;
+        const top = button.y - button.height / 2;
+        const hovered = game.pointer.x >= left && game.pointer.x <= left + button.width
+          && game.pointer.y >= top && game.pointer.y <= top + button.height;
+        game.buttons.push(button);
         ctx.fillStyle = hovered ? "#755032" : palette.ink;
-        ctx.fillRect(x - w / 2, y - h / 2, w, h);
+        ctx.fillRect(left, top, button.width, button.height);
         ctx.strokeStyle = palette.gold;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - w / 2 + 4, y - h / 2 + 4, w - 8, h - 8);
-        text(label, x, y - 1, 16, palette.lightPaper, { spacing: 2 });
-        if (hint) text(hint, x, y + 43, 12, palette.fadedInk, { italic: true });
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(left + 4, top + 4, button.width - 8, button.height - 8);
+        text(label, button.x, y, 15, palette.lightPaper, { spacing: 2 });
       }
 
       function resetGame() {
@@ -281,14 +289,24 @@
         game.state = "playing";
       }
 
-      function startButtonY() {
-        return game.state === "menu" ? 492 : 476;
-      }
-
       function handlePointer(event) {
         const rect = canvas.getBoundingClientRect();
         game.pointer.x = (event.clientX - rect.left) * WIDTH / rect.width;
         game.pointer.y = (event.clientY - rect.top) * HEIGHT / rect.height;
+        if (game.state !== "playing") {
+          const button = game.buttons.find(item =>
+            game.pointer.x >= item.x - item.width / 2
+            && game.pointer.x <= item.x + item.width / 2
+            && game.pointer.y >= item.y - item.height / 2
+            && game.pointer.y <= item.y + item.height / 2
+          );
+          if (button) {
+            if (button.action === "play" || button.action === "restart") resetGame();
+            else if (button.action === "instructions") game.state = "instructions";
+            else if (button.action === "menu") game.state = "menu";
+            return;
+          }
+        }
         if (game.state === "playing") {
           const cx = WIDTH / 2;
           const cy = 324;
@@ -304,33 +322,44 @@
             }
           }
         }
-        const y = startButtonY();
-        if (game.pointer.x >= WIDTH / 2 - 112 && game.pointer.x <= WIDTH / 2 + 112
-          && game.pointer.y >= y - 27 && game.pointer.y <= y + 27
-          && game.state !== "playing") {
-          resetGame();
-        }
       }
 
       function drawMenu() {
-        text("THE CELESTIAL ARCHIVE", WIDTH / 2, 102, 13, palette.red, { spacing: 3 });
-        text("Chronicle Astrolabe", WIDTH / 2, 154, 48, palette.ink);
+        text("✦  THE CELESTIAL ARCHIVE  ✦", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
+        ctx.save();
+        ctx.shadowColor = "rgba(166, 117, 57, .36)";
+        ctx.shadowBlur = 12;
+        text("Chronicle Astrolabe", WIDTH / 2, 138, 47, palette.ink, { weight: "bold" });
+        ctx.restore();
+        drawStar(222, 139, 14, 6, palette.red);
+        drawStar(738, 139, 14, 6, palette.red);
         ctx.strokeStyle = palette.gold;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(322, 191);
-        ctx.lineTo(638, 191);
+        ctx.moveTo(302, 177);
+        ctx.lineTo(658, 177);
         ctx.stroke();
-        text("A field guide to the lost constellations", WIDTH / 2, 218, 17, palette.fadedInk, { italic: true });
-        drawAstrolabe(WIDTH / 2, 353, 102, Math.sin(game.elapsed * .2) * .035);
-        drawStar(354, 302, 9, 3.5, palette.red);
-        drawStar(610, 385, 7, 2.5);
-        text("Gather five wandering stars before the ink runs dry.", WIDTH / 2, 456, 15, palette.ink);
-        drawButton("OPEN THE ATLAS", startButtonY(), "click or press enter");
+        text("A field guide to the lost constellations", WIDTH / 2, 196, 16, palette.fadedInk, { italic: true });
+        drawAstrolabe(WIDTH / 2, 300, 76, Math.sin(game.elapsed * .2) * .035);
+        drawStar(374, 278, 8, 3, palette.red);
+        drawStar(586, 320, 7, 2.5);
+        drawButton("PLAY", 395, "play");
+        drawButton("INSTRUCTIONS", 451, "instructions");
+        drawButton("RESTART", 507, "restart");
+      }
+
+      function drawInstructions() {
+        text("FIELD NOTES · HOW TO PLAY", WIDTH / 2, 117, 13, palette.red, { spacing: 2 });
+        text("Read the stars", WIDTH / 2, 165, 39, palette.ink, { weight: "bold" });
+        drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
+        text("Click the five wandering stars to record them.", WIDTH / 2, 414, 17, palette.ink);
+        text("Gather them all before your thirty seconds of ink run dry.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
+        drawButton("PLAY · LEVEL 1", 495, "play");
+        drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
 
       function drawPlaying() {
-        text("CHART THE NIGHT SKY", WIDTH / 2, 84, 13, palette.red, { spacing: 3 });
+        text("LEVEL 1 · CHART THE NIGHT SKY", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
         text("Recover the five wandering stars", WIDTH / 2, 116, 23, palette.ink);
         text(`STARS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
         text(`INK  ${Math.ceil(game.remaining)}s`, WIDTH - 106, 74, 14,
@@ -365,7 +394,7 @@
         text(won ? "THE SKY REMEMBERS" : "THE INK HAS RUN DRY", WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
         text(won ? "A constellation restored" : "The stars slipped away", WIDTH / 2, 166, 35, palette.ink);
         text(won ? "Your observations will guide the next traveler." : `You recorded ${game.collected} of ${TARGET_COUNT} stars.`, WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
-        drawButton("TURN THE PAGE", startButtonY(), "begin a new chart");
+        drawButton("RESTART LEVEL 1", 492, "restart");
       }
 
       function update(delta) {
@@ -384,7 +413,9 @@
 
       function render() {
         paperBackground();
+        game.buttons = [];
         if (game.state === "menu") drawMenu();
+        else if (game.state === "instructions") drawInstructions();
         else if (game.state === "playing") drawPlaying();
         else drawEndState(game.state === "victory");
       }
@@ -401,6 +432,13 @@
         const rect = canvas.getBoundingClientRect();
         game.pointer.x = (event.clientX - rect.left) * WIDTH / rect.width;
         game.pointer.y = (event.clientY - rect.top) * HEIGHT / rect.height;
+        const isOverButton = game.buttons.some(button =>
+          game.pointer.x >= button.x - button.width / 2
+          && game.pointer.x <= button.x + button.width / 2
+          && game.pointer.y >= button.y - button.height / 2
+          && game.pointer.y <= button.y + button.height / 2
+        );
+        canvas.style.cursor = isOverButton || game.state === "playing" ? "pointer" : "default";
       });
       canvas.addEventListener("pointerleave", () => {
         game.pointer.x = -100;
@@ -408,7 +446,7 @@
       });
       canvas.addEventListener("pointerdown", handlePointer);
       window.addEventListener("keydown", event => {
-        if ((event.key === "Enter" || event.key === " ") && game.state !== "playing") {
+        if ((event.key === "Enter" || event.key === " ") && (game.state === "menu" || game.state === "instructions")) {
           event.preventDefault();
           resetGame();
         }
