@@ -208,24 +208,48 @@
         });
       }
 
-      function drawDawnManuscript() {
+      function drawDawnManuscript(progress) {
+        const dawn = Math.max(0, Math.min(1, progress));
         const sky = ctx.createLinearGradient(0, 190, 0, 490);
-        sky.addColorStop(0, "rgba(207, 161, 105, .02)");
-        sky.addColorStop(.72, "rgba(218, 156, 96, .19)");
-        sky.addColorStop(1, "rgba(155, 105, 67, .10)");
+        sky.addColorStop(0, `rgba(207, 161, 105, ${.015 + dawn * .055})`);
+        sky.addColorStop(.72, `rgba(218, 156, 96, ${.035 + dawn * .17})`);
+        sky.addColorStop(1, `rgba(155, 105, 67, ${.025 + dawn * .095})`);
         ctx.fillStyle = sky;
         ctx.fillRect(48, 190, WIDTH - 96, 300);
 
-        const sun = ctx.createRadialGradient(480, 426, 8, 480, 426, 106);
-        sun.addColorStop(0, "rgba(255, 237, 183, .7)");
-        sun.addColorStop(.52, "rgba(224, 160, 91, .24)");
+        const sunY = 470 - dawn * 48;
+        const sun = ctx.createRadialGradient(480, sunY, 8, 480, sunY, 106);
+        sun.addColorStop(0, `rgba(255, 237, 183, ${.18 + dawn * .56})`);
+        sun.addColorStop(.52, `rgba(224, 160, 91, ${.05 + dawn * .25})`);
         sun.addColorStop(1, "rgba(224, 160, 91, 0)");
         ctx.fillStyle = sun;
-        ctx.fillRect(360, 306, 240, 184);
+        ctx.fillRect(360, sunY - 120, 240, 184);
         ctx.beginPath();
-        ctx.arc(480, 438, 47, Math.PI, Math.PI * 2);
-        ctx.fillStyle = "rgba(190, 116, 65, .31)";
+        ctx.arc(480, sunY, 47, Math.PI, Math.PI * 2);
+        ctx.fillStyle = `rgba(190, 116, 65, ${.04 + dawn * .37})`;
         ctx.fill();
+        ctx.strokeStyle = `rgba(130, 84, 52, ${.18 + dawn * .4})`;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 9; i++) {
+          const angle = Math.PI + i * Math.PI / 8;
+          ctx.beginPath();
+          ctx.moveTo(480 + Math.cos(angle) * 56, sunY + Math.sin(angle) * 56);
+          ctx.lineTo(480 + Math.cos(angle) * 64, sunY + Math.sin(angle) * 64);
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(80, 462);
+        ctx.bezierCurveTo(170, 441, 224, 430, 303, 457);
+        ctx.bezierCurveTo(371, 478, 418, 462, 480, 460);
+        ctx.bezierCurveTo(571, 457, 621, 478, 693, 454);
+        ctx.bezierCurveTo(754, 434, 825, 445, 880, 458);
+        ctx.lineTo(880, 490);
+        ctx.lineTo(80, 490);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(126, 91, 56, ${.035 + dawn * .1})`;
+        ctx.fill();
+
         ctx.strokeStyle = "rgba(130, 84, 52, .49)";
         ctx.lineWidth = 1.2;
         ctx.beginPath();
@@ -600,7 +624,10 @@
         text("Align each altitude ring with its target star", WIDTH / 2, 116, 21, palette.ink);
         text(`BEARINGS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
         text(`SCORE  ${game.score}`, WIDTH / 2, 58, 12, palette.red, { spacing: 1 });
-        text(`INK  ${Math.ceil(game.remaining)}s`, WIDTH - 106, 74, 14,
+        const seconds = Math.max(0, Math.ceil(game.remaining));
+        const minutesText = String(Math.floor(seconds / 60)).padStart(2, "0");
+        const secondsText = String(seconds % 60).padStart(2, "0");
+        text(`DAWN IN  ${minutesText}:${secondsText}`, WIDTH - 106, 74, 14,
           game.remaining < 8 ? palette.red : palette.ink, { align: "right", spacing: 1 });
 
         const cx = WIDTH / 2;
@@ -685,7 +712,9 @@
 
       function render() {
         paperBackground();
-        if (game.state === "playing") drawDawnManuscript();
+        if (game.state === "playing" || game.state === "victory" || game.state === "gameover") {
+          drawDawnManuscript(game.state === "playing" ? 1 - game.remaining / ROUND_SECONDS : 1);
+        }
         game.buttons = [];
         if (game.state === "menu") drawMenu();
         else if (game.state === "instructions") drawInstructions();
