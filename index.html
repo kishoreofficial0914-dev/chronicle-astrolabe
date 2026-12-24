@@ -46,7 +46,7 @@
       width: 100%;
       height: auto;
       aspect-ratio: 8 / 5;
-      touch-action: manipulation;
+      touch-action: none;
     }
 
     canvas:focus-visible {
@@ -188,6 +188,7 @@
         lastWaterSurgeCycle: -1,
         stars: [],
         particles: [],
+        activePointerId: null,
         pointer: { x: -100, y: -100 },
         buttons: [],
         ringAngles: RING_SCALES.map(() => 0),
@@ -286,6 +287,7 @@
 
       function transitionTo(state) {
         if (game.state === state) return;
+        if (game.state === "playing" && state !== "playing") game.drag = null;
         game.state = state;
         game.transitionRemaining = STATE_TRANSITION_SECONDS;
       }
@@ -942,6 +944,9 @@
       }
 
       function handlePointer(event) {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (game.activePointerId !== null && game.activePointerId !== event.pointerId) return;
+        game.activePointerId = event.pointerId;
         getAudioContext();
         const point = pointerPosition(event);
         game.pointer.x = point.x;
@@ -1260,10 +1265,12 @@
       }
 
       canvas.addEventListener("pointermove", event => {
+        if (game.activePointerId !== null && game.activePointerId !== event.pointerId) return;
         const point = pointerPosition(event);
         game.pointer.x = point.x;
         game.pointer.y = point.y;
-        if (game.state === "playing" && game.drag && !game.lockedRings[game.drag.ring]) {
+        if (game.state === "playing" && game.drag
+          && game.drag.pointerId === event.pointerId && !game.lockedRings[game.drag.ring]) {
           if (leverSubmerged(game.drag.ring)) {
             const ring = game.drag.ring;
             game.drag = null;
@@ -1300,17 +1307,16 @@
         }
       });
       canvas.addEventListener("pointerdown", handlePointer);
-      canvas.addEventListener("pointerup", event => {
+      const finishPointer = event => {
         if (game.drag && game.drag.pointerId === event.pointerId) game.drag = null;
-      });
-      canvas.addEventListener("pointercancel", () => {
-        game.drag = null;
-      });
-      canvas.addEventListener("lostpointercapture", () => {
-        game.drag = null;
-      });
+        if (game.activePointerId === event.pointerId) game.activePointerId = null;
+      };
+      window.addEventListener("pointerup", finishPointer);
+      window.addEventListener("pointercancel", finishPointer);
+      canvas.addEventListener("lostpointercapture", finishPointer);
       window.addEventListener("keydown", event => {
         if (game.state === "playing") {
+          if (game.drag && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
             event.preventDefault();
             getAudioContext();
@@ -1328,9 +1334,11 @@
             }
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
+            if (event.repeat) return;
             const direction = event.key === "ArrowUp" ? 1 : -1;
             game.selectedRing = Math.max(0, Math.min(RING_SCALES.length - 1, game.selectedRing + direction));
           } else if (/^[1-9]$/.test(event.key) && Number(event.key) <= RING_SCALES.length) {
+            if (event.repeat) return;
             game.selectedRing = Number(event.key) - 1;
           }
           return;
