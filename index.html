@@ -903,7 +903,7 @@
         drawStar(586, 320, 7, 2.5);
         drawButton("PLAY", 395, "play");
         drawButton("INSTRUCTIONS", 451, "instructions");
-        drawButton("RESTART", 507, "restart");
+        drawButton("RESTART", 507, "play");
       }
 
       function drawInstructions() {
@@ -1032,23 +1032,37 @@
       }
 
       function drawEndState(won) {
-        drawAstrolabe(WIDTH / 2, 291, 125, won ? .18 : -.18);
-        drawStar(WIDTH / 2, 291, 18, 7, won ? palette.red : palette.fadedInk);
         const levelOneComplete = won && game.level === 1;
         const finalVictory = won && game.level === 2;
         const heading = levelOneComplete ? "THE FIRST CHART IS COMPLETE"
-          : won ? "THE SKY REMEMBERS" : "THE INK HAS RUN DRY";
+          : finalVictory ? "Chronicle Restored" : "Dawn Has Arrived";
         const title = !won ? "The stars slipped away"
-          : finalVictory ? "The final constellation restored" : "A constellation restored";
+          : levelOneComplete ? "A constellation restored" : "The final constellation restored";
+        drawAstrolabe(WIDTH / 2, 282, 90, won ? .18 : -.18);
+        drawStar(WIDTH / 2, 282, 18, 7, won ? palette.red : palette.fadedInk);
         text(heading, WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
         text(title, WIDTH / 2, 166, 35, palette.ink);
-        text(`SCORE · ${game.score} POINTS`, WIDTH / 2, 424, 16, palette.fadedInk, { italic: true });
-        const completionLabel = won ? "COMPLETION TIME" : "TIME SURVIVED";
-        text(`${completionLabel} · ${formatTime(game.completionTime ?? game.elapsed)}`,
-          WIDTH / 2, 450, 14, palette.fadedInk, { italic: true });
-        if (levelOneComplete && game.unlockedLevel >= 2) drawButton("CONTINUE TO LEVEL 2", 492, "level2", { width: 270 });
-        else if (finalVictory) drawButton("PLAY AGAIN", 492, "play");
-        else drawButton(`RETRY LEVEL ${game.level}`, 492, "restart");
+        if (levelOneComplete) {
+          text(`SCORE · ${game.score} POINTS`, WIDTH / 2, 424, 16, palette.fadedInk, { italic: true });
+          text(`COMPLETION TIME · ${formatTime(game.completionTime)}`,
+            WIDTH / 2, 450, 14, palette.fadedInk, { italic: true });
+          if (game.unlockedLevel >= 2) {
+            drawButton("CONTINUE TO LEVEL 2", 492, "level2", { width: 270 });
+          }
+        } else if (finalVictory) {
+          text(`BEARINGS COMPLETED · ${game.collected} / ${TARGET_COUNT}`,
+            WIDTH / 2, 395, 14, palette.fadedInk, { italic: true });
+          text(`FINAL SCORE · ${game.score} POINTS`, WIDTH / 2, 419, 15, palette.fadedInk, { italic: true });
+          text(`TIME REMAINING · ${formatTime(game.remaining, true)}`,
+            WIDTH / 2, 443, 13, palette.fadedInk, { italic: true });
+          drawButton("RESTART", 494, "play", { height: 42 });
+          drawButton("MAIN MENU", 540, "menu", { height: 42 });
+        } else {
+          text(`Only ${game.collected} of ${TARGET_COUNT} star bearings were aligned before dawn.`,
+            WIDTH / 2, 426, 14, palette.fadedInk, { italic: true });
+          text(`FINAL SCORE · ${game.score} POINTS`, WIDTH / 2, 452, 15, palette.fadedInk, { italic: true });
+          drawButton(`RESTART LEVEL ${game.level}`, 500, "restart");
+        }
       }
 
       function formatTime(seconds, roundUp = false) {
