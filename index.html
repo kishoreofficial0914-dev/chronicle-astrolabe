@@ -176,11 +176,13 @@
       const game = {
         state: "menu",
         level: 1,
+        unlockedLevel: 1,
         collected: 0,
         score: 0,
         remaining: ROUND_SECONDS,
         lastTime: 0,
         elapsed: 0,
+        completionTime: null,
         stars: [],
         pointer: { x: -100, y: -100 },
         buttons: [],
@@ -699,6 +701,12 @@
       function resetGame(levelNumber = 1, preserveScore = false) {
         const config = LEVEL_CONFIGS[levelNumber - 1];
         if (!config) throw new RangeError(`Unknown level: ${levelNumber}`);
+        if (levelNumber > game.unlockedLevel) {
+          game.feedback = `LEVEL ${levelNumber} LOCKED · COMPLETE THE PREVIOUS CHART`;
+          game.feedbackColor = palette.red;
+          game.feedbackUntil = game.elapsed + 4;
+          return false;
+        }
         game.level = levelNumber;
         TARGET_COUNT = config.targetBearings.length;
         ROUND_SECONDS = config.roundSeconds;
@@ -718,6 +726,7 @@
         if (!preserveScore) game.score = 0;
         game.remaining = ROUND_SECONDS;
         game.elapsed = 0;
+        game.completionTime = null;
         game.stars = [];
         game.ringAngles = RING_SCALES.map(() => 0);
         game.selectedRing = 0;
@@ -848,7 +857,12 @@
                 game.feedbackUntil = game.elapsed + 3;
                 const nextStar = game.stars.find(next => !next.found);
                 if (nextStar) game.selectedRing = nextStar.ring;
-                if (game.collected === TARGET_COUNT) game.state = "victory";
+                if (game.collected === TARGET_COUNT) {
+                  game.completionTime = game.elapsed;
+                  game.unlockedLevel = Math.min(LEVEL_CONFIGS.length,
+                    Math.max(game.unlockedLevel, game.level + 1));
+                  game.state = "victory";
+                }
               } else {
                 star.missedUntil = game.elapsed + 2.5;
                 game.feedback = `MISALIGNED · ${Math.round(error)}° FROM THE BEARING`;
@@ -909,10 +923,7 @@
         text(`Align the ${TARGET_COUNT} marked star bearings`, WIDTH / 2, 116, 21, palette.ink);
         text(`BEARINGS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
         text(`SCORE  ${game.score}`, WIDTH / 2, 58, 12, palette.red, { spacing: 1 });
-        const seconds = Math.max(0, Math.ceil(game.remaining));
-        const minutesText = String(Math.floor(seconds / 60)).padStart(2, "0");
-        const secondsText = String(seconds % 60).padStart(2, "0");
-        text(`DAWN IN  ${minutesText}:${secondsText}`, WIDTH - 106, 74, 14,
+        text(`DAWN IN  ${formatTime(game.remaining, true)}`, WIDTH - 106, 74, 14,
           game.remaining < 8 ? palette.red : palette.ink, { align: "right", spacing: 1 });
 
         const cx = WIDTH / 2;
@@ -1031,12 +1042,20 @@
           : finalVictory ? "The final constellation restored" : "A constellation restored";
         text(heading, WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
         text(title, WIDTH / 2, 166, 35, palette.ink);
-        text(won ? `All ${TARGET_COUNT} bearings triangulated · ${game.score} points`
-          : `You recorded ${game.collected} of ${TARGET_COUNT} bearings · ${game.score} points`,
-        WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
-        if (levelOneComplete) drawButton("CONTINUE TO LEVEL 2", 492, "level2", { width: 270 });
+        text(`SCORE · ${game.score} POINTS`, WIDTH / 2, 424, 16, palette.fadedInk, { italic: true });
+        const completionLabel = won ? "COMPLETION TIME" : "TIME SURVIVED";
+        text(`${completionLabel} · ${formatTime(game.completionTime ?? game.elapsed)}`,
+          WIDTH / 2, 450, 14, palette.fadedInk, { italic: true });
+        if (levelOneComplete && game.unlockedLevel >= 2) drawButton("CONTINUE TO LEVEL 2", 492, "level2", { width: 270 });
         else if (finalVictory) drawButton("PLAY AGAIN", 492, "play");
         else drawButton(`RETRY LEVEL ${game.level}`, 492, "restart");
+      }
+
+      function formatTime(seconds, roundUp = false) {
+        const totalSeconds = Math.max(0, roundUp ? Math.ceil(seconds) : Math.floor(seconds));
+        const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+        const remainder = String(totalSeconds % 60).padStart(2, "0");
+        return `${minutes}:${remainder}`;
       }
 
       function update(delta) {
@@ -1045,6 +1064,7 @@
         game.remaining -= delta;
         if (game.remaining <= 0) {
           game.remaining = 0;
+          game.completionTime = game.elapsed;
           game.state = "gameover";
           return;
         }
