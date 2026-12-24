@@ -293,6 +293,64 @@
         text("AURORA", 848, 393, 9, "rgba(86, 64, 43, .55)", { spacing: 1 });
       }
 
+      function drawInkMarginalia() {
+        const phase = game.elapsed % 12;
+        let opacity = .12;
+        if (phase < 8.5) opacity = 1;
+        else if (phase < 9.75) opacity = 1 - .88 * ((phase - 8.5) / 1.25);
+        else if (phase < 11) opacity = .12 + .88 * ((phase - 9.75) / 1.25);
+
+        ctx.save();
+        ctx.globalAlpha = .68 * opacity;
+        ctx.translate(Math.sin(game.elapsed * .7) * 4, Math.cos(game.elapsed * .53) * 3);
+        ctx.strokeStyle = "#493527";
+        ctx.fillStyle = "#493527";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(64, 194);
+        ctx.bezierCurveTo(129, 219, 87, 255, 156, 273);
+        ctx.bezierCurveTo(213, 288, 208, 238, 253, 258);
+        ctx.bezierCurveTo(286, 273, 251, 304, 229, 300);
+        ctx.bezierCurveTo(199, 295, 212, 333, 263, 339);
+        ctx.bezierCurveTo(291, 343, 292, 365, 270, 383);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(896, 190);
+        ctx.bezierCurveTo(830, 218, 876, 250, 811, 273);
+        ctx.bezierCurveTo(757, 292, 752, 243, 714, 260);
+        ctx.bezierCurveTo(678, 276, 712, 306, 741, 300);
+        ctx.bezierCurveTo(776, 292, 754, 335, 705, 340);
+        ctx.bezierCurveTo(679, 343, 673, 364, 697, 384);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.setLineDash([2, 5]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(140, 318, 57, 83, -.16, .25, Math.PI * 1.8);
+        ctx.ellipse(820, 316, 58, 82, .16, Math.PI * 1.2, Math.PI * 2.75);
+        ctx.stroke();
+        ctx.restore();
+
+        drawStar(170, 232, 5, 2, "#493527");
+        drawStar(789, 232, 5, 2, "#493527");
+        text("OBSERVATA", 123, 421, 9, "rgba(73, 53, 39, .86)", { italic: true, spacing: 1 });
+        text("NOCTURNA", 837, 421, 9, "rgba(73, 53, 39, .86)", { italic: true, spacing: 1 });
+        ctx.restore();
+
+        if (phase >= 6.5 && phase < 8.5) {
+          const seconds = Math.max(1, Math.ceil(8.5 - phase));
+          const pulse = .7 + .3 * Math.sin(game.elapsed * 8);
+          text(`MARGINALIA FADES IN ${seconds}s`, WIDTH / 2, 39, 12,
+            `rgba(141, 73, 55, ${pulse})`, { spacing: 1 });
+        } else if (phase >= 8.5 && phase < 9.75) {
+          text("MARGINALIA FADING", WIDTH / 2, 39, 12, palette.red, { spacing: 1 });
+        } else if (phase >= 9.75 && phase < 11) {
+          text("MARGINALIA RETURNING", WIDTH / 2, 39, 12, palette.fadedInk, { spacing: 1 });
+        }
+      }
+
       function text(value, x, y, size, color = palette.ink, options = {}) {
         ctx.save();
         ctx.fillStyle = color;
@@ -614,7 +672,7 @@
         drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
         text("Align each altitude ring with its star's marked bearing.", WIDTH / 2, 414, 17, palette.ink);
         text("Click an aligned star to record it before the ink runs dry.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
-        text("Closer alignments earn more points.", WIDTH / 2, 464, 13, palette.blue, { italic: true });
+        text("Closer bearings score more; heed warnings as marginal ink fades.", WIDTH / 2, 464, 13, palette.blue, { italic: true });
         drawButton("PLAY · LEVEL 1", 495, "play");
         drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
@@ -715,6 +773,7 @@
         if (game.state === "playing" || game.state === "victory" || game.state === "gameover") {
           drawDawnManuscript(game.state === "playing" ? 1 - game.remaining / ROUND_SECONDS : 1);
         }
+        if (game.state === "playing") drawInkMarginalia();
         game.buttons = [];
         if (game.state === "menu") drawMenu();
         else if (game.state === "instructions") drawInstructions();
