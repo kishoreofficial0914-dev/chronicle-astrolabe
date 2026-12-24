@@ -100,12 +100,23 @@
       const INK_HAZARD_PENALTY = 3;
       const WATER_START_HEIGHT = 12;
       const WATER_MAX_HEIGHT = 100;
+      const WATER_BASE_MAX_HEIGHT = 40;
+      const WATER_SURGE_HEIGHT = 58;
+      const WATER_SURGE_INTERVAL = 10;
+      const WATER_SURGE_DURATION = 3.5;
       const RING_SCALES = [
         { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
         { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
         { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 },
         { size: .61, altitude: 38, label: "HIGH ALTITUDE", color: "rgba(111, 75, 39, .7)", width: 1 },
         { size: .37, altitude: 62, label: "ZENITH", color: "rgba(141, 73, 55, .64)", width: 1 }
+      ];
+      const LEVER_POSITIONS = [
+        { x: 360, y: 477 },
+        { x: 399, y: 482 },
+        { x: 480, y: 474 },
+        { x: 548, y: 425 },
+        { x: 511, y: 382 }
       ];
 
       const palette = {
@@ -363,7 +374,15 @@
       }
 
       function currentWaterHeight() {
-        return WATER_START_HEIGHT + waterProgress() * (WATER_MAX_HEIGHT - WATER_START_HEIGHT);
+        const base = WATER_START_HEIGHT + waterProgress() * (WATER_BASE_MAX_HEIGHT - WATER_START_HEIGHT);
+        const phase = game.elapsed % WATER_SURGE_INTERVAL;
+        const surge = game.elapsed >= WATER_SURGE_INTERVAL && phase < WATER_SURGE_DURATION
+          ? WATER_SURGE_HEIGHT : 0;
+        return Math.min(WATER_MAX_HEIGHT, base + surge);
+      }
+
+      function leverSubmerged(index) {
+        return currentWaterHeight() >= HEIGHT - 44 - LEVER_POSITIONS[index].y;
       }
 
       function drawRisingWater() {
@@ -402,6 +421,43 @@
         ctx.strokeStyle = "rgba(241, 226, 190, .42)";
         ctx.lineWidth = 1;
         ctx.stroke();
+      }
+
+      function drawControlLevers() {
+        LEVER_POSITIONS.forEach((position, index) => {
+          const submerged = leverSubmerged(index);
+          const selected = game.selectedRing === index;
+          const x = position.x;
+          const y = position.y;
+          const angle = Math.atan2(y - 324, x - WIDTH / 2);
+          const anchorRadius = 190 * RING_SCALES[index].size * .78;
+          const anchorX = WIDTH / 2 + Math.cos(angle) * anchorRadius;
+          const anchorY = 324 + Math.sin(angle) * anchorRadius;
+          ctx.save();
+          ctx.globalAlpha = submerged ? .82 : 1;
+          ctx.beginPath();
+          ctx.moveTo(anchorX, anchorY);
+          ctx.lineTo(x, y);
+          ctx.strokeStyle = submerged ? palette.blue : palette.gold;
+          ctx.lineWidth = selected ? 4 : 2.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 13, 0, Math.PI * 2);
+          ctx.fillStyle = submerged ? "#779da2" : selected ? "#f0e2bd" : "#c39a5d";
+          ctx.fill();
+          ctx.strokeStyle = submerged ? "#496e78" : selected ? palette.red : palette.ink;
+          ctx.lineWidth = selected ? 2 : 1.2;
+          ctx.stroke();
+          if (submerged) {
+            ctx.beginPath();
+            ctx.arc(x + 5, y - 6, 2, 0, Math.PI * 2);
+            ctx.arc(x - 5, y + 5, 1.5, 0, Math.PI * 2);
+            ctx.fillStyle = palette.lightPaper;
+            ctx.fill();
+          }
+          text(String(index + 1), x, y, 10, submerged ? palette.lightPaper : palette.ink, { weight: "bold" });
+          ctx.restore();
+        });
       }
 
       function text(value, x, y, size, color = palette.ink, options = {}) {
@@ -644,6 +700,10 @@
         return nearest;
       }
 
+      function leverAtPoint(x, y) {
+        return LEVER_POSITIONS.findIndex(position => Math.hypot(x - position.x, y - position.y) < 17);
+      }
+
       function checkInkHazard(ring) {
         if (game.hazardTriggered[ring] || Math.abs(game.ringAngles[ring]) < INK_HAZARD_ANGLE) return;
         game.hazardTriggered[ring] = true;
@@ -654,6 +714,32 @@
         game.feedbackColor = palette.red;
         game.feedbackUntil = game.elapsed + 3;
         if (game.remaining === 0) game.state = "gameover";
+      }
+
+      function showUnavailableLever(ring) {
+        game.feedback = `RING ${ring + 1} LEVER SUBMERGED · WAIT FOR THE WATER TO FALL`;
+        game.feedbackColor = palette.blue;
+        game.feedbackUntil = game.elapsed + 2;
+      }
+
+      function startRingDrag(event, point, ring) {
+        game.selectedRing = ring;
+        canvas.focus();
+        if (game.lockedRings[ring]) {
+          game.feedback = "THIS RING IS LOCKED · STAR RECORDED";
+          game.feedbackColor = palette.blue;
+          game.feedbackUntil = game.elapsed + 1.5;
+        } else if (leverSubmerged(ring)) {
+          showUnavailableLever(ring);
+        } else {
+          game.drag = {
+            ring,
+            pointerAngle: Math.atan2(point.y - 324, point.x - WIDTH / 2),
+            startAngle: game.ringAngles[ring],
+            pointerId: event.pointerId
+          };
+          canvas.setPointerCapture(event.pointerId);
+        }
       }
 
       function handlePointer(event) {
@@ -704,24 +790,13 @@
               return;
             }
           }
-          const ring = ringAtPoint(point.x, point.y);
-          if (ring >= 0) {
-            game.selectedRing = ring;
-            canvas.focus();
-            if (game.lockedRings[ring]) {
-              game.feedback = "THIS RING IS LOCKED · STAR RECORDED";
-              game.feedbackColor = palette.blue;
-              game.feedbackUntil = game.elapsed + 1.5;
-            } else {
-              game.drag = {
-                ring,
-                pointerAngle: Math.atan2(point.y - cy, point.x - cx),
-                startAngle: game.ringAngles[ring],
-                pointerId: event.pointerId
-              };
-              canvas.setPointerCapture(event.pointerId);
-            }
+          const lever = leverAtPoint(point.x, point.y);
+          if (lever >= 0) {
+            startRingDrag(event, point, lever);
+            return;
           }
+          const ring = ringAtPoint(point.x, point.y);
+          if (ring >= 0) startRingDrag(event, point, ring);
         }
       }
 
@@ -755,7 +830,7 @@
         drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
         text("Align each altitude ring with its star's marked bearing.", WIDTH / 2, 414, 17, palette.ink);
         text("Click aligned stars before dawn; marginal ink fades in cycles.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
-        text("Water rises; red ring-end inkblots cost 3 seconds once per ring.", WIDTH / 2, 464, 13, palette.red, { italic: true });
+        text("Every 10s the tide submerges lower levers until it recedes; red blots cost 3 seconds.", WIDTH / 2, 464, 13, palette.red, { italic: true });
         drawButton("PLAY · LEVEL 1", 495, "play");
         drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
@@ -813,6 +888,20 @@
           ctx.fill();
           drawStar(x, y, star.size, star.size * .42, color);
         });
+        drawControlLevers();
+        const surgePhase = game.elapsed % WATER_SURGE_INTERVAL;
+        let waterWarning = "";
+        let waterWarningColor = palette.red;
+        if (game.elapsed >= WATER_SURGE_INTERVAL && surgePhase < WATER_SURGE_DURATION) {
+          const submerged = LEVER_POSITIONS.filter((_, index) => leverSubmerged(index)).length;
+          waterWarning = `${submerged} LEVER${submerged === 1 ? "" : "S"} SUBMERGED`;
+        } else if (game.elapsed >= WATER_SURGE_INTERVAL && surgePhase >= 7) {
+          waterWarning = `SURGE IN ${Math.ceil(WATER_SURGE_INTERVAL - surgePhase)}s`;
+        } else if (game.elapsed >= WATER_SURGE_INTERVAL && surgePhase < 4.5) {
+          waterWarning = "LEVER ACCESS RESTORED";
+          waterWarningColor = palette.blue;
+        }
+        if (waterWarning) text(waterWarning, 131, 462, 10, waterWarningColor, { spacing: .5 });
         const waterPercent = Math.round(currentWaterHeight() / WATER_MAX_HEIGHT * 100);
         ctx.fillStyle = "rgba(240, 226, 189, .9)";
         ctx.fillRect(62, 472, 138, 36);
@@ -833,16 +922,18 @@
         const error = Math.abs(currentAngle - target.targetBearing);
         const angleText = value => `${value > 0 ? "+" : ""}${Math.round(value)}°`;
         const stateText = game.lockedRings[selected] ? "ALIGNED · RECORDED"
+          : leverSubmerged(selected) ? "LEVER SUBMERGED"
           : Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? "INK HAZARD"
           : error <= ALIGNMENT_TOLERANCE ? "ALIGNMENT READY" : `OFF BY ${Math.round(error)}°`;
-        const stateColor = Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? palette.red
+        const stateColor = !game.lockedRings[selected] && leverSubmerged(selected) ? palette.blue
+          : Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? palette.red
           : game.lockedRings[selected] || error <= ALIGNMENT_TOLERANCE
           ? palette.blue : palette.red;
         text(`RING ${selected + 1} / ${RING_SCALES.length} · ${ring.label} · ALT ${target.targetAltitude}° · TARGET ${angleText(target.targetBearing)} · CURRENT ${angleText(currentAngle)} · ${stateText}`,
           WIDTH / 2, 524, 12, stateColor);
         const showingFeedback = game.elapsed < game.feedbackUntil;
         const message = showingFeedback ? game.feedback
-          : "Click an aligned star to log it · ← → / drag align · ↑ ↓ select ring";
+          : "Click stars to log · drag lever/ring · ← → rotate · ↑ ↓ select";
         text(message, WIDTH / 2, 550, 11,
           showingFeedback ? game.feedbackColor : palette.fadedInk, { italic: true });
       }
@@ -894,14 +985,20 @@
         game.pointer.x = point.x;
         game.pointer.y = point.y;
         if (game.state === "playing" && game.drag && !game.lockedRings[game.drag.ring]) {
-          const angle = Math.atan2(point.y - 324, point.x - WIDTH / 2);
-          const difference = Math.atan2(
-            Math.sin(angle - game.drag.pointerAngle),
-            Math.cos(angle - game.drag.pointerAngle)
-          ) * 180 / Math.PI;
-          game.ringAngles[game.drag.ring] = Math.max(MIN_RING_ANGLE,
-            Math.min(MAX_RING_ANGLE, game.drag.startAngle + difference));
-          checkInkHazard(game.drag.ring);
+          if (leverSubmerged(game.drag.ring)) {
+            const ring = game.drag.ring;
+            game.drag = null;
+            showUnavailableLever(ring);
+          } else {
+            const angle = Math.atan2(point.y - 324, point.x - WIDTH / 2);
+            const difference = Math.atan2(
+              Math.sin(angle - game.drag.pointerAngle),
+              Math.cos(angle - game.drag.pointerAngle)
+            ) * 180 / Math.PI;
+            game.ringAngles[game.drag.ring] = Math.max(MIN_RING_ANGLE,
+              Math.min(MAX_RING_ANGLE, game.drag.startAngle + difference));
+            checkInkHazard(game.drag.ring);
+          }
         }
         const isOverButton = game.buttons.some(button =>
           game.pointer.x >= button.x - button.width / 2
@@ -909,8 +1006,12 @@
           && game.pointer.y >= button.y - button.height / 2
           && game.pointer.y <= button.y + button.height / 2
         );
-        const overRing = game.state === "playing" && ringAtPoint(point.x, point.y) >= 0;
-        canvas.style.cursor = game.drag ? "grabbing" : isOverButton ? "pointer" : overRing ? "grab" : "default";
+        const overLever = game.state === "playing" ? leverAtPoint(point.x, point.y) : -1;
+        const hoveredRing = game.state === "playing" ? ringAtPoint(point.x, point.y) : -1;
+        const disabledControl = (overLever >= 0 && leverSubmerged(overLever))
+          || (hoveredRing >= 0 && leverSubmerged(hoveredRing));
+        canvas.style.cursor = game.drag ? "grabbing" : disabledControl ? "not-allowed"
+          : isOverButton ? "pointer" : hoveredRing >= 0 || overLever >= 0 ? "grab" : "default";
       });
       canvas.addEventListener("pointerleave", () => {
         if (!game.drag) {
@@ -933,10 +1034,14 @@
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
             event.preventDefault();
             if (!game.lockedRings[game.selectedRing]) {
-              const direction = event.key === "ArrowRight" ? 1 : -1;
-              const angle = game.ringAngles[game.selectedRing] + direction * 2;
-              game.ringAngles[game.selectedRing] = Math.max(MIN_RING_ANGLE, Math.min(MAX_RING_ANGLE, angle));
-              checkInkHazard(game.selectedRing);
+              if (leverSubmerged(game.selectedRing)) {
+                showUnavailableLever(game.selectedRing);
+              } else {
+                const direction = event.key === "ArrowRight" ? 1 : -1;
+                const angle = game.ringAngles[game.selectedRing] + direction * 2;
+                game.ringAngles[game.selectedRing] = Math.max(MIN_RING_ANGLE, Math.min(MAX_RING_ANGLE, angle));
+                checkInkHazard(game.selectedRing);
+              }
             }
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
