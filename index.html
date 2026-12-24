@@ -91,6 +91,11 @@
       const ctx = canvas.getContext("2d");
       const WIDTH = 960;
       const HEIGHT = 600;
+      const paperTextureCanvas = document.createElement("canvas");
+      paperTextureCanvas.width = WIDTH;
+      paperTextureCanvas.height = HEIGHT;
+      const paperTextureContext = paperTextureCanvas.getContext("2d");
+      let paperTextureReady = false;
       const ALIGNMENT_TOLERANCE = 4;
       const MIN_RING_ANGLE = -90;
       const MAX_RING_ANGLE = 90;
@@ -310,57 +315,62 @@
       }
 
       function paperBackground() {
-        ctx.fillStyle = palette.paper;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        if (!paperTextureReady) {
+          const paper = paperTextureContext;
+          paper.fillStyle = palette.paper;
+          paper.fillRect(0, 0, WIDTH, HEIGHT);
 
-        const wash = ctx.createRadialGradient(470, 285, 60, 480, 300, 620);
-        wash.addColorStop(0, "#f1e4c4");
-        wash.addColorStop(1, "#cdb17c");
-        ctx.fillStyle = wash;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+          const wash = paper.createRadialGradient(470, 285, 60, 480, 300, 620);
+          wash.addColorStop(0, "#f1e4c4");
+          wash.addColorStop(1, "#cdb17c");
+          paper.fillStyle = wash;
+          paper.fillRect(0, 0, WIDTH, HEIGHT);
 
-        for (let i = 0; i < 1050; i++) {
-          const x = random() * WIDTH;
-          const y = random() * HEIGHT;
-          const alpha = 0.025 + random() * 0.055;
-          ctx.fillStyle = random() > 0.5
-            ? `rgba(91, 58, 31, ${alpha})`
-            : `rgba(255, 248, 218, ${alpha})`;
-          ctx.fillRect(x, y, 1 + random() * 2, 1 + random() * 2);
+          for (let i = 0; i < 1050; i++) {
+            const x = random() * WIDTH;
+            const y = random() * HEIGHT;
+            const alpha = 0.025 + random() * 0.055;
+            paper.fillStyle = random() > 0.5
+              ? `rgba(91, 58, 31, ${alpha})`
+              : `rgba(255, 248, 218, ${alpha})`;
+            paper.fillRect(x, y, 1 + random() * 2, 1 + random() * 2);
+          }
+
+          paper.strokeStyle = "rgba(92, 61, 34, .23)";
+          paper.lineWidth = 1;
+          for (let y = 72; y < HEIGHT - 24; y += 30) {
+            paper.beginPath();
+            paper.moveTo(48, y);
+            paper.lineTo(WIDTH - 48, y);
+            paper.stroke();
+          }
+
+          paper.strokeStyle = palette.gold;
+          paper.lineWidth = 2;
+          paper.strokeRect(20, 20, WIDTH - 40, HEIGHT - 40);
+          paper.strokeStyle = "rgba(106, 72, 39, .48)";
+          paper.lineWidth = 1;
+          paper.strokeRect(27, 27, WIDTH - 54, HEIGHT - 54);
+          drawCornerMarks(paper);
+          paperTextureReady = true;
         }
-
-        ctx.strokeStyle = "rgba(92, 61, 34, .23)";
-        ctx.lineWidth = 1;
-        for (let y = 72; y < HEIGHT - 24; y += 30) {
-          ctx.beginPath();
-          ctx.moveTo(48, y);
-          ctx.lineTo(WIDTH - 48, y);
-          ctx.stroke();
-        }
-
-        ctx.strokeStyle = palette.gold;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(20, 20, WIDTH - 40, HEIGHT - 40);
-        ctx.strokeStyle = "rgba(106, 72, 39, .48)";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(27, 27, WIDTH - 54, HEIGHT - 54);
-        drawCornerMarks();
+        ctx.drawImage(paperTextureCanvas, 0, 0);
       }
 
-      function drawCornerMarks() {
+      function drawCornerMarks(context = ctx) {
         const corners = [[38, 38, 1, 1], [WIDTH - 38, 38, -1, 1],
           [38, HEIGHT - 38, 1, -1], [WIDTH - 38, HEIGHT - 38, -1, -1]];
-        ctx.strokeStyle = palette.gold;
-        ctx.lineWidth = 1.5;
+        context.strokeStyle = palette.gold;
+        context.lineWidth = 1.5;
         corners.forEach(([x, y, sx, sy]) => {
-          ctx.beginPath();
-          ctx.moveTo(x, y + sy * 24);
-          ctx.lineTo(x, y);
-          ctx.lineTo(x + sx * 24, y);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(x + sx * 8, y + sy * 8, 2, 0, Math.PI * 2);
-          ctx.stroke();
+          context.beginPath();
+          context.moveTo(x, y + sy * 24);
+          context.lineTo(x, y);
+          context.lineTo(x + sx * 24, y);
+          context.stroke();
+          context.beginPath();
+          context.arc(x + sx * 8, y + sy * 8, 2, 0, Math.PI * 2);
+          context.stroke();
         });
       }
 
@@ -1211,13 +1221,14 @@
       function update(delta) {
         game.elapsed += delta;
         game.transitionRemaining = Math.max(0, game.transitionRemaining - delta);
-        for (const particle of game.particles) {
+        for (let i = game.particles.length - 1; i >= 0; i--) {
+          const particle = game.particles[i];
           particle.life -= delta;
           particle.x += particle.velocityX * delta;
           particle.y += particle.velocityY * delta;
           particle.velocityY += 48 * delta;
+          if (particle.life <= 0) game.particles.splice(i, 1);
         }
-        game.particles = game.particles.filter(particle => particle.life > 0);
         if (game.state !== "playing") return;
         game.remaining -= delta;
         if (game.remaining <= 0) {
