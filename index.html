@@ -91,33 +91,75 @@
       const ctx = canvas.getContext("2d");
       const WIDTH = 960;
       const HEIGHT = 600;
-      const TARGET_COUNT = 3;
-      const ROUND_SECONDS = 90;
       const ALIGNMENT_TOLERANCE = 4;
       const MIN_RING_ANGLE = -90;
       const MAX_RING_ANGLE = 90;
       const INK_HAZARD_ANGLE = 78;
       const INK_HAZARD_PENALTY = 3;
-      const INK_CYCLE_SECONDS = 24;
-      const INK_WARNING_START = 18;
-      const INK_FADE_START = 21;
-      const INK_FADE_DURATION = 1.5;
       const WATER_START_HEIGHT = 12;
-      const WATER_MAX_HEIGHT = 100;
-      const WATER_BASE_MAX_HEIGHT = 40;
-      const WATER_SURGE_HEIGHT = 58;
       const WATER_SURGE_INTERVAL = 10;
-      const WATER_SURGE_DURATION = 2.5;
-      const RING_SCALES = [
-        { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
-        { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
-        { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 }
+      const LEVEL_CONFIGS = [
+        {
+          targetBearings: [-24, 12, 36],
+          roundSeconds: 90,
+          inkCycleSeconds: 24,
+          inkWarningStart: 18,
+          inkFadeStart: 21,
+          inkFadeDuration: 1.5,
+          waterMaxHeight: 100,
+          waterBaseMaxHeight: 40,
+          waterSurgeHeight: 58,
+          waterSurgeDuration: 2.5,
+          inkMotion: .7,
+          inkDrift: 4,
+          rings: [
+            { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
+            { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
+            { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 }
+          ],
+          levers: [{ x: 360, y: 477 }, { x: 399, y: 482 }, { x: 480, y: 474 }]
+        },
+        {
+          targetBearings: [-68, -36, 0, 34, 68],
+          roundSeconds: 60,
+          inkCycleSeconds: 12,
+          inkWarningStart: 4.5,
+          inkFadeStart: 6,
+          inkFadeDuration: 1.25,
+          waterMaxHeight: 110,
+          waterBaseMaxHeight: 58,
+          waterSurgeHeight: 48,
+          waterSurgeDuration: 3.5,
+          inkMotion: 1.8,
+          inkDrift: 8,
+          rings: [
+            { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
+            { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
+            { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 },
+            { size: .61, altitude: 38, label: "HIGH ALTITUDE", color: "rgba(111, 75, 39, .7)", width: 1 },
+            { size: .37, altitude: 62, label: "ZENITH", color: "rgba(141, 73, 55, .64)", width: 1 }
+          ],
+          levers: [
+            { x: 360, y: 477 }, { x: 399, y: 482 }, { x: 480, y: 474 },
+            { x: 548, y: 425 }, { x: 511, y: 382 }
+          ]
+        }
       ];
-      const LEVER_POSITIONS = [
-        { x: 360, y: 477 },
-        { x: 399, y: 482 },
-        { x: 480, y: 474 }
-      ];
+
+      let TARGET_COUNT = LEVEL_CONFIGS[0].targetBearings.length;
+      let ROUND_SECONDS = LEVEL_CONFIGS[0].roundSeconds;
+      let INK_CYCLE_SECONDS = LEVEL_CONFIGS[0].inkCycleSeconds;
+      let INK_WARNING_START = LEVEL_CONFIGS[0].inkWarningStart;
+      let INK_FADE_START = LEVEL_CONFIGS[0].inkFadeStart;
+      let INK_FADE_DURATION = LEVEL_CONFIGS[0].inkFadeDuration;
+      let WATER_MAX_HEIGHT = LEVEL_CONFIGS[0].waterMaxHeight;
+      let WATER_BASE_MAX_HEIGHT = LEVEL_CONFIGS[0].waterBaseMaxHeight;
+      let WATER_SURGE_HEIGHT = LEVEL_CONFIGS[0].waterSurgeHeight;
+      let WATER_SURGE_DURATION = LEVEL_CONFIGS[0].waterSurgeDuration;
+      let INK_MOTION = LEVEL_CONFIGS[0].inkMotion;
+      let INK_DRIFT = LEVEL_CONFIGS[0].inkDrift;
+      let RING_SCALES = LEVEL_CONFIGS[0].rings;
+      let LEVER_POSITIONS = LEVEL_CONFIGS[0].levers;
 
       const palette = {
         ink: "#39291d",
@@ -133,6 +175,7 @@
 
       const game = {
         state: "menu",
+        level: 1,
         collected: 0,
         score: 0,
         remaining: ROUND_SECONDS,
@@ -323,7 +366,8 @@
 
         ctx.save();
         ctx.globalAlpha = .68 * opacity;
-        ctx.translate(Math.sin(game.elapsed * .7) * 4, Math.cos(game.elapsed * .53) * 3);
+        ctx.translate(Math.sin(game.elapsed * INK_MOTION) * INK_DRIFT,
+          Math.cos(game.elapsed * INK_MOTION * .76) * INK_DRIFT * .75);
         ctx.strokeStyle = "#493527";
         ctx.fillStyle = "#493527";
         ctx.lineWidth = 1.2;
@@ -652,9 +696,26 @@
         text(label, button.x, y, 15, palette.lightPaper, { spacing: 2 });
       }
 
-      function resetGame() {
+      function resetGame(levelNumber = 1, preserveScore = false) {
+        const config = LEVEL_CONFIGS[levelNumber - 1];
+        if (!config) throw new RangeError(`Unknown level: ${levelNumber}`);
+        game.level = levelNumber;
+        TARGET_COUNT = config.targetBearings.length;
+        ROUND_SECONDS = config.roundSeconds;
+        INK_CYCLE_SECONDS = config.inkCycleSeconds;
+        INK_WARNING_START = config.inkWarningStart;
+        INK_FADE_START = config.inkFadeStart;
+        INK_FADE_DURATION = config.inkFadeDuration;
+        WATER_MAX_HEIGHT = config.waterMaxHeight;
+        WATER_BASE_MAX_HEIGHT = config.waterBaseMaxHeight;
+        WATER_SURGE_HEIGHT = config.waterSurgeHeight;
+        WATER_SURGE_DURATION = config.waterSurgeDuration;
+        INK_MOTION = config.inkMotion;
+        INK_DRIFT = config.inkDrift;
+        RING_SCALES = config.rings;
+        LEVER_POSITIONS = config.levers;
         game.collected = 0;
-        game.score = 0;
+        if (!preserveScore) game.score = 0;
         game.remaining = ROUND_SECONDS;
         game.elapsed = 0;
         game.stars = [];
@@ -668,12 +729,11 @@
         game.feedback = "";
         game.feedbackColor = palette.fadedInk;
         game.feedbackUntil = 0;
-        const bearings = [-24, 12, 36];
         for (let i = 0; i < TARGET_COUNT; i++) {
           game.stars.push({
             ring: i,
             targetAltitude: RING_SCALES[i].altitude,
-            targetBearing: bearings[i],
+            targetBearing: config.targetBearings[i],
             size: 13 + random() * 3,
             found: false,
             missedUntil: 0
@@ -758,7 +818,9 @@
             && game.pointer.y <= item.y + item.height / 2
           );
           if (button) {
-            if (button.action === "play" || button.action === "restart") resetGame();
+            if (button.action === "play") resetGame(1);
+            else if (button.action === "restart") resetGame(game.level);
+            else if (button.action === "level2") resetGame(2, true);
             else if (button.action === "instructions") game.state = "instructions";
             else if (button.action === "menu") game.state = "menu";
             return;
@@ -842,8 +904,9 @@
       }
 
       function drawPlaying() {
-        text("LEVEL 1 · FIRST FIELD LESSON", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
-        text("Align the three marked star bearings", WIDTH / 2, 116, 21, palette.ink);
+        text(game.level === 1 ? "LEVEL 1 · FIRST FIELD LESSON" : "LEVEL 2 · THE FINAL CHART",
+          WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
+        text(`Align the ${TARGET_COUNT} marked star bearings`, WIDTH / 2, 116, 21, palette.ink);
         text(`BEARINGS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
         text(`SCORE  ${game.score}`, WIDTH / 2, 58, 12, palette.red, { spacing: 1 });
         const seconds = Math.max(0, Math.ceil(game.remaining));
@@ -960,10 +1023,20 @@
       function drawEndState(won) {
         drawAstrolabe(WIDTH / 2, 291, 125, won ? .18 : -.18);
         drawStar(WIDTH / 2, 291, 18, 7, won ? palette.red : palette.fadedInk);
-        text(won ? "THE SKY REMEMBERS" : "THE INK HAS RUN DRY", WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
-        text(won ? "A constellation restored" : "The stars slipped away", WIDTH / 2, 166, 35, palette.ink);
-        text(won ? `All ${TARGET_COUNT} bearings triangulated · ${game.score} points` : `You recorded ${game.collected} of ${TARGET_COUNT} bearings · ${game.score} points`, WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
-        drawButton("RESTART LEVEL 1", 492, "restart");
+        const levelOneComplete = won && game.level === 1;
+        const finalVictory = won && game.level === 2;
+        const heading = levelOneComplete ? "THE FIRST CHART IS COMPLETE"
+          : won ? "THE SKY REMEMBERS" : "THE INK HAS RUN DRY";
+        const title = !won ? "The stars slipped away"
+          : finalVictory ? "The final constellation restored" : "A constellation restored";
+        text(heading, WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
+        text(title, WIDTH / 2, 166, 35, palette.ink);
+        text(won ? `All ${TARGET_COUNT} bearings triangulated · ${game.score} points`
+          : `You recorded ${game.collected} of ${TARGET_COUNT} bearings · ${game.score} points`,
+        WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
+        if (levelOneComplete) drawButton("CONTINUE TO LEVEL 2", 492, "level2", { width: 270 });
+        else if (finalVictory) drawButton("PLAY AGAIN", 492, "play");
+        else drawButton(`RETRY LEVEL ${game.level}`, 492, "restart");
       }
 
       function update(delta) {
@@ -1073,7 +1146,7 @@
         }
         if ((event.key === "Enter" || event.key === " ") && (game.state === "menu" || game.state === "instructions")) {
           event.preventDefault();
-          resetGame();
+          resetGame(1);
         }
       });
       window.addEventListener("resize", fitCanvas);
