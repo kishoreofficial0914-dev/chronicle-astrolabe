@@ -185,6 +185,67 @@
         });
       }
 
+      function drawDawnManuscript() {
+        const sky = ctx.createLinearGradient(0, 190, 0, 490);
+        sky.addColorStop(0, "rgba(207, 161, 105, .02)");
+        sky.addColorStop(.72, "rgba(218, 156, 96, .19)");
+        sky.addColorStop(1, "rgba(155, 105, 67, .10)");
+        ctx.fillStyle = sky;
+        ctx.fillRect(48, 190, WIDTH - 96, 300);
+
+        const sun = ctx.createRadialGradient(480, 426, 8, 480, 426, 106);
+        sun.addColorStop(0, "rgba(255, 237, 183, .7)");
+        sun.addColorStop(.52, "rgba(224, 160, 91, .24)");
+        sun.addColorStop(1, "rgba(224, 160, 91, 0)");
+        ctx.fillStyle = sun;
+        ctx.fillRect(360, 306, 240, 184);
+        ctx.beginPath();
+        ctx.arc(480, 438, 47, Math.PI, Math.PI * 2);
+        ctx.fillStyle = "rgba(190, 116, 65, .31)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(130, 84, 52, .49)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(79, 461);
+        ctx.bezierCurveTo(195, 449, 272, 468, 370, 458);
+        ctx.bezierCurveTo(445, 450, 521, 467, 603, 457);
+        ctx.bezierCurveTo(717, 444, 793, 463, 881, 453);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(80, 462);
+        ctx.bezierCurveTo(170, 441, 224, 430, 303, 457);
+        ctx.bezierCurveTo(371, 478, 418, 462, 480, 460);
+        ctx.bezierCurveTo(571, 457, 621, 478, 693, 454);
+        ctx.bezierCurveTo(754, 434, 825, 445, 880, 458);
+        ctx.strokeStyle = "rgba(126, 91, 56, .24)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.globalAlpha = .42;
+        drawAstrolabe(112, 307, 34, -.12);
+        drawAstrolabe(848, 307, 34, .12);
+        ctx.restore();
+        ctx.strokeStyle = "rgba(111, 75, 39, .32)";
+        ctx.lineWidth = 1;
+        [96, WIDTH - 96].forEach(x => {
+          ctx.beginPath();
+          ctx.moveTo(x, 365);
+          ctx.lineTo(x, 420);
+          ctx.stroke();
+          for (let i = 0; i < 5; i++) {
+            const y = 370 + i * 10;
+            ctx.beginPath();
+            ctx.moveTo(x - 3, y);
+            ctx.lineTo(x + 3, y);
+            ctx.stroke();
+          }
+        });
+        text("ORIENS", 112, 393, 9, "rgba(86, 64, 43, .55)", { spacing: 1 });
+        text("AURORA", 848, 393, 9, "rgba(86, 64, 43, .55)", { spacing: 1 });
+      }
+
       function text(value, x, y, size, color = palette.ink, options = {}) {
         ctx.save();
         ctx.fillStyle = color;
@@ -413,6 +474,7 @@
 
       function render() {
         paperBackground();
+        if (game.state === "playing") drawDawnManuscript();
         game.buttons = [];
         if (game.state === "menu") drawMenu();
         else if (game.state === "instructions") drawInstructions();
