@@ -91,32 +91,32 @@
       const ctx = canvas.getContext("2d");
       const WIDTH = 960;
       const HEIGHT = 600;
-      const TARGET_COUNT = 5;
-      const ROUND_SECONDS = 30;
+      const TARGET_COUNT = 3;
+      const ROUND_SECONDS = 90;
       const ALIGNMENT_TOLERANCE = 4;
       const MIN_RING_ANGLE = -90;
       const MAX_RING_ANGLE = 90;
       const INK_HAZARD_ANGLE = 78;
       const INK_HAZARD_PENALTY = 3;
+      const INK_CYCLE_SECONDS = 24;
+      const INK_WARNING_START = 18;
+      const INK_FADE_START = 21;
+      const INK_FADE_DURATION = 1.5;
       const WATER_START_HEIGHT = 12;
       const WATER_MAX_HEIGHT = 100;
       const WATER_BASE_MAX_HEIGHT = 40;
       const WATER_SURGE_HEIGHT = 58;
       const WATER_SURGE_INTERVAL = 10;
-      const WATER_SURGE_DURATION = 3.5;
+      const WATER_SURGE_DURATION = 2.5;
       const RING_SCALES = [
         { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
         { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
-        { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 },
-        { size: .61, altitude: 38, label: "HIGH ALTITUDE", color: "rgba(111, 75, 39, .7)", width: 1 },
-        { size: .37, altitude: 62, label: "ZENITH", color: "rgba(141, 73, 55, .64)", width: 1 }
+        { size: .78, altitude: 22, label: "MID ALTITUDE", color: "rgba(111, 75, 39, .82)", width: 1.4 }
       ];
       const LEVER_POSITIONS = [
         { x: 360, y: 477 },
         { x: 399, y: 482 },
-        { x: 480, y: 474 },
-        { x: 548, y: 425 },
-        { x: 511, y: 382 }
+        { x: 480, y: 474 }
       ];
 
       const palette = {
@@ -312,11 +312,14 @@
       }
 
       function drawInkMarginalia() {
-        const phase = game.elapsed % 12;
+        const phase = game.elapsed % INK_CYCLE_SECONDS;
         let opacity = .12;
-        if (phase < 8.5) opacity = 1;
-        else if (phase < 9.75) opacity = 1 - .88 * ((phase - 8.5) / 1.25);
-        else if (phase < 11) opacity = .12 + .88 * ((phase - 9.75) / 1.25);
+        if (phase < INK_FADE_START) opacity = 1;
+        else if (phase < INK_FADE_START + INK_FADE_DURATION) {
+          opacity = 1 - .88 * ((phase - INK_FADE_START) / INK_FADE_DURATION);
+        } else if (phase < INK_FADE_START + INK_FADE_DURATION * 2) {
+          opacity = .12 + .88 * ((phase - INK_FADE_START - INK_FADE_DURATION) / INK_FADE_DURATION);
+        }
 
         ctx.save();
         ctx.globalAlpha = .68 * opacity;
@@ -357,14 +360,15 @@
         text("NOCTURNA", 837, 421, 9, "rgba(73, 53, 39, .86)", { italic: true, spacing: 1 });
         ctx.restore();
 
-        if (phase >= 6.5 && phase < 8.5) {
-          const seconds = Math.max(1, Math.ceil(8.5 - phase));
+        if (phase >= INK_WARNING_START && phase < INK_FADE_START) {
+          const seconds = Math.max(1, Math.ceil(INK_FADE_START - phase));
           const pulse = .7 + .3 * Math.sin(game.elapsed * 8);
           text(`MARGINALIA FADES IN ${seconds}s`, WIDTH / 2, 39, 12,
             `rgba(141, 73, 55, ${pulse})`, { spacing: 1 });
-        } else if (phase >= 8.5 && phase < 9.75) {
+        } else if (phase >= INK_FADE_START && phase < INK_FADE_START + INK_FADE_DURATION) {
           text("MARGINALIA FADING", WIDTH / 2, 39, 12, palette.red, { spacing: 1 });
-        } else if (phase >= 9.75 && phase < 11) {
+        } else if (phase >= INK_FADE_START + INK_FADE_DURATION
+          && phase < INK_FADE_START + INK_FADE_DURATION * 2) {
           text("MARGINALIA RETURNING", WIDTH / 2, 39, 12, palette.fadedInk, { spacing: 1 });
         }
       }
@@ -664,7 +668,7 @@
         game.feedback = "";
         game.feedbackColor = palette.fadedInk;
         game.feedbackUntil = 0;
-        const bearings = [-66, -31, 17, 58, -3];
+        const bearings = [-24, 12, 36];
         for (let i = 0; i < TARGET_COUNT; i++) {
           game.stars.push({
             ring: i,
@@ -780,6 +784,8 @@
                 game.feedback = `+${points} POINTS · STAR BEARING RECORDED`;
                 game.feedbackColor = palette.blue;
                 game.feedbackUntil = game.elapsed + 3;
+                const nextStar = game.stars.find(next => !next.found);
+                if (nextStar) game.selectedRing = nextStar.ring;
                 if (game.collected === TARGET_COUNT) game.state = "victory";
               } else {
                 star.missedUntil = game.elapsed + 2.5;
@@ -828,16 +834,16 @@
         text("FIELD NOTES · HOW TO PLAY", WIDTH / 2, 117, 13, palette.red, { spacing: 2 });
         text("Read the stars", WIDTH / 2, 165, 39, palette.ink, { weight: "bold" });
         drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
-        text("Align each altitude ring with its star's marked bearing.", WIDTH / 2, 414, 17, palette.ink);
-        text("Click aligned stars before dawn; marginal ink fades in cycles.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
-        text("Every 10s the tide submerges lower levers until it recedes; red blots cost 3 seconds.", WIDTH / 2, 464, 13, palette.red, { italic: true });
+        text("Use ← → or drag a numbered lever to match its star's bearing.", WIDTH / 2, 414, 16, palette.ink);
+        text("When the error is small, click the star to record it.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
+        text("Water surges every 10s; avoid red inkblots and heed fade warnings.", WIDTH / 2, 464, 13, palette.red, { italic: true });
         drawButton("PLAY · LEVEL 1", 495, "play");
         drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
 
       function drawPlaying() {
-        text("LEVEL 1 · CHART THE NIGHT SKY", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
-        text("Align each altitude ring with its target star", WIDTH / 2, 116, 21, palette.ink);
+        text("LEVEL 1 · FIRST FIELD LESSON", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
+        text("Align the three marked star bearings", WIDTH / 2, 116, 21, palette.ink);
         text(`BEARINGS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
         text(`SCORE  ${game.score}`, WIDTH / 2, 58, 12, palette.red, { spacing: 1 });
         const seconds = Math.max(0, Math.ceil(game.remaining));
@@ -923,8 +929,8 @@
         const selectedInHazard = Math.abs(currentAngle) >= INK_HAZARD_ANGLE;
         const armedHazards = game.hazardTriggered.filter(triggered => !triggered).length;
         const hazardStatus = selectedInHazard
-          ? (game.hazardTriggered[selected] ? `HAZARD SPENT · ${armedHazards} LEFT` : `INK HAZARD ACTIVE · ${armedHazards}/5`)
-          : armedHazards ? `INK HAZARDS ACTIVE · ${armedHazards}/5` : "INK HAZARDS SPENT";
+          ? (game.hazardTriggered[selected] ? `HAZARD SPENT · ${armedHazards} LEFT` : `INK HAZARD ACTIVE · ${armedHazards}/${RING_SCALES.length}`)
+          : armedHazards ? `INK HAZARDS ACTIVE · ${armedHazards}/${RING_SCALES.length}` : "INK HAZARDS SPENT";
         text(hazardStatus, 312, 58, 12, selectedInHazard ? palette.red : palette.fadedInk, { spacing: .5 });
         const angleText = value => `${value > 0 ? "+" : ""}${Math.round(value)}°`;
         const stateText = game.lockedRings[selected] ? "ALIGNED · RECORDED"
@@ -1060,7 +1066,7 @@
             event.preventDefault();
             const direction = event.key === "ArrowUp" ? 1 : -1;
             game.selectedRing = Math.max(0, Math.min(RING_SCALES.length - 1, game.selectedRing + direction));
-          } else if (/^[1-5]$/.test(event.key)) {
+          } else if (/^[1-9]$/.test(event.key) && Number(event.key) <= RING_SCALES.length) {
             game.selectedRing = Number(event.key) - 1;
           }
           return;
