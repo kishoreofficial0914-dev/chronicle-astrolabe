@@ -96,6 +96,8 @@
       const ALIGNMENT_TOLERANCE = 4;
       const MIN_RING_ANGLE = -90;
       const MAX_RING_ANGLE = 90;
+      const INK_HAZARD_ANGLE = 78;
+      const INK_HAZARD_PENALTY = 3;
       const RING_SCALES = [
         { size: 1, altitude: 0, label: "HORIZON", color: "#a67539", width: 2.5 },
         { size: .94, altitude: 8, label: "LOW ALTITUDE", color: "rgba(111, 75, 39, .72)", width: 1 },
@@ -129,6 +131,9 @@
         ringAngles: RING_SCALES.map(() => 0),
         selectedRing: 0,
         lockedRings: RING_SCALES.map(() => false),
+        hazardTriggered: RING_SCALES.map(() => false),
+        hazardFlashRing: -1,
+        hazardFlashUntil: 0,
         drag: null,
         feedback: "",
         feedbackColor: palette.fadedInk,
@@ -383,17 +388,18 @@
         RING_SCALES.forEach((ring, index) => {
           const angle = turn + (ringControl ? ringControl.angles[index] * Math.PI / 180 : 0);
           const selected = ringControl && ringControl.selected === index;
+          const hazardFlash = ringControl && ringControl.flashRing === index;
           const ringRadius = radius * ring.size;
           ctx.save();
           ctx.rotate(angle);
           ctx.beginPath();
           ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = ringControl && ringControl.locked[index]
+          ctx.strokeStyle = hazardFlash ? palette.red : ringControl && ringControl.locked[index]
             ? palette.blue
             : selected ? palette.red : ring.color;
-          ctx.lineWidth = selected ? Math.max(2, ring.width + 1) : ring.width;
-          if (selected || ringControl && ringControl.locked[index]) {
-            ctx.shadowColor = ringControl && ringControl.locked[index]
+          ctx.lineWidth = hazardFlash ? 4 : selected ? Math.max(2, ring.width + 1) : ring.width;
+          if (selected || hazardFlash || ringControl && ringControl.locked[index]) {
+            ctx.shadowColor = hazardFlash ? "rgba(141, 73, 55, .8)" : ringControl && ringControl.locked[index]
               ? "rgba(99, 124, 128, .5)"
               : "rgba(141, 73, 55, .62)";
             ctx.shadowBlur = 8;
@@ -431,6 +437,20 @@
           ctx.strokeStyle = "rgba(57, 41, 29, .55)";
           ctx.lineWidth = 1;
           ctx.stroke();
+
+          if (ringControl) {
+            [-84, 84].forEach(bearing => {
+              const center = bearing * Math.PI / 180 - Math.PI / 2;
+              ctx.save();
+              ctx.setLineDash([2, 3]);
+              ctx.beginPath();
+              ctx.arc(0, 0, ringRadius, center - .11, center + .11);
+              ctx.strokeStyle = hazardFlash ? "#a33d2f" : "rgba(141, 73, 55, .82)";
+              ctx.lineWidth = hazardFlash ? 7 : 5;
+              ctx.stroke();
+              ctx.restore();
+            });
+          }
         });
 
         ctx.save();
@@ -533,6 +553,9 @@
         game.ringAngles = RING_SCALES.map(() => 0);
         game.selectedRing = 0;
         game.lockedRings = RING_SCALES.map(() => false);
+        game.hazardTriggered = RING_SCALES.map(() => false);
+        game.hazardFlashRing = -1;
+        game.hazardFlashUntil = 0;
         game.drag = null;
         game.feedback = "";
         game.feedbackColor = palette.fadedInk;
@@ -571,6 +594,18 @@
           }
         });
         return nearest;
+      }
+
+      function checkInkHazard(ring) {
+        if (game.hazardTriggered[ring] || Math.abs(game.ringAngles[ring]) < INK_HAZARD_ANGLE) return;
+        game.hazardTriggered[ring] = true;
+        game.remaining = Math.max(0, game.remaining - INK_HAZARD_PENALTY);
+        game.hazardFlashRing = ring;
+        game.hazardFlashUntil = game.elapsed + 1.25;
+        game.feedback = `INK HAZARD · ${INK_HAZARD_PENALTY}s LOST · ONCE PER RING`;
+        game.feedbackColor = palette.red;
+        game.feedbackUntil = game.elapsed + 3;
+        if (game.remaining === 0) game.state = "gameover";
       }
 
       function handlePointer(event) {
@@ -671,8 +706,8 @@
         text("Read the stars", WIDTH / 2, 165, 39, palette.ink, { weight: "bold" });
         drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
         text("Align each altitude ring with its star's marked bearing.", WIDTH / 2, 414, 17, palette.ink);
-        text("Click an aligned star to record it before the ink runs dry.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
-        text("Closer bearings score more; heed warnings as marginal ink fades.", WIDTH / 2, 464, 13, palette.blue, { italic: true });
+        text("Click aligned stars before dawn; marginal ink fades in cycles.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
+        text("Avoid red ring-end inkblots; each ring incurs one 3-second penalty.", WIDTH / 2, 464, 13, palette.red, { italic: true });
         drawButton("PLAY · LEVEL 1", 495, "play");
         drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
@@ -702,7 +737,8 @@
         }), {
           angles: game.ringAngles,
           selected: game.selectedRing,
-          locked: game.lockedRings
+          locked: game.lockedRings,
+          flashRing: game.elapsed < game.hazardFlashUntil ? game.hazardFlashRing : -1
         });
         ctx.save();
         ctx.setLineDash([3, 7]);
@@ -736,8 +772,10 @@
         const error = Math.abs(currentAngle - target.targetBearing);
         const angleText = value => `${value > 0 ? "+" : ""}${Math.round(value)}°`;
         const stateText = game.lockedRings[selected] ? "ALIGNED · RECORDED"
+          : Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? "INK HAZARD"
           : error <= ALIGNMENT_TOLERANCE ? "ALIGNMENT READY" : `OFF BY ${Math.round(error)}°`;
-        const stateColor = game.lockedRings[selected] || error <= ALIGNMENT_TOLERANCE
+        const stateColor = Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? palette.red
+          : game.lockedRings[selected] || error <= ALIGNMENT_TOLERANCE
           ? palette.blue : palette.red;
         text(`RING ${selected + 1} / ${RING_SCALES.length} · ${ring.label} · ALT ${target.targetAltitude}° · TARGET ${angleText(target.targetBearing)} · CURRENT ${angleText(currentAngle)} · ${stateText}`,
           WIDTH / 2, 524, 12, stateColor);
@@ -801,6 +839,7 @@
           ) * 180 / Math.PI;
           game.ringAngles[game.drag.ring] = Math.max(MIN_RING_ANGLE,
             Math.min(MAX_RING_ANGLE, game.drag.startAngle + difference));
+          checkInkHazard(game.drag.ring);
         }
         const isOverButton = game.buttons.some(button =>
           game.pointer.x >= button.x - button.width / 2
@@ -835,6 +874,7 @@
               const direction = event.key === "ArrowRight" ? 1 : -1;
               const angle = game.ringAngles[game.selectedRing] + direction * 2;
               game.ringAngles[game.selectedRing] = Math.max(MIN_RING_ANGLE, Math.min(MAX_RING_ANGLE, angle));
+              checkInkHazard(game.selectedRing);
             }
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
