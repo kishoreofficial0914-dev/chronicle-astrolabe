@@ -119,6 +119,7 @@
       const game = {
         state: "menu",
         collected: 0,
+        score: 0,
         remaining: ROUND_SECONDS,
         lastTime: 0,
         elapsed: 0,
@@ -443,6 +444,7 @@
 
       function resetGame() {
         game.collected = 0;
+        game.score = 0;
         game.remaining = ROUND_SECONDS;
         game.elapsed = 0;
         game.stars = [];
@@ -522,7 +524,9 @@
                 star.found = true;
                 game.lockedRings[star.ring] = true;
                 game.collected++;
-                game.feedback = `STAR ALIGNED · ${star.targetAltitude}° ALTITUDE RECORDED`;
+                const points = 100 + Math.round((ALIGNMENT_TOLERANCE - error) * 25);
+                game.score += points;
+                game.feedback = `+${points} POINTS · STAR BEARING RECORDED`;
                 game.feedbackColor = palette.blue;
                 game.feedbackUntil = game.elapsed + 3;
                 if (game.collected === TARGET_COUNT) game.state = "victory";
@@ -586,6 +590,7 @@
         drawAstrolabe(WIDTH / 2, 298, 92, Math.sin(game.elapsed * .2) * .035);
         text("Align each altitude ring with its star's marked bearing.", WIDTH / 2, 414, 17, palette.ink);
         text("Click an aligned star to record it before the ink runs dry.", WIDTH / 2, 444, 15, palette.fadedInk, { italic: true });
+        text("Closer alignments earn more points.", WIDTH / 2, 464, 13, palette.blue, { italic: true });
         drawButton("PLAY · LEVEL 1", 495, "play");
         drawButton("BACK TO MENU", 543, "menu", { height: 40 });
       }
@@ -593,7 +598,8 @@
       function drawPlaying() {
         text("LEVEL 1 · CHART THE NIGHT SKY", WIDTH / 2, 84, 13, palette.red, { spacing: 2 });
         text("Align each altitude ring with its target star", WIDTH / 2, 116, 21, palette.ink);
-        text(`STARS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
+        text(`BEARINGS  ${game.collected} / ${TARGET_COUNT}`, 106, 74, 14, palette.ink, { align: "left", spacing: 1 });
+        text(`SCORE  ${game.score}`, WIDTH / 2, 58, 12, palette.red, { spacing: 1 });
         text(`INK  ${Math.ceil(game.remaining)}s`, WIDTH - 106, 74, 14,
           game.remaining < 8 ? palette.red : palette.ink, { align: "right", spacing: 1 });
 
@@ -662,7 +668,7 @@
         drawStar(WIDTH / 2, 291, 18, 7, won ? palette.red : palette.fadedInk);
         text(won ? "THE SKY REMEMBERS" : "THE INK HAS RUN DRY", WIDTH / 2, 114, 13, palette.red, { spacing: 3 });
         text(won ? "A constellation restored" : "The stars slipped away", WIDTH / 2, 166, 35, palette.ink);
-        text(won ? "Your observations will guide the next traveler." : `You recorded ${game.collected} of ${TARGET_COUNT} stars.`, WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
+        text(won ? `All ${TARGET_COUNT} bearings triangulated · ${game.score} points` : `You recorded ${game.collected} of ${TARGET_COUNT} bearings · ${game.score} points`, WIDTH / 2, 438, 17, palette.fadedInk, { italic: true });
         drawButton("RESTART LEVEL 1", 492, "restart");
       }
 
