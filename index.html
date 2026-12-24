@@ -908,7 +908,7 @@
         ctx.strokeStyle = "rgba(111, 75, 39, .55)";
         ctx.lineWidth = 1;
         ctx.strokeRect(62, 472, 138, 36);
-        text(`WATER ${waterPercent}%`, 131, 482, 11, palette.blue, { spacing: 1 });
+        text(`WATER ${waterPercent}%`, 131, 482, 12, palette.blue, { spacing: 1 });
         ctx.fillStyle = "rgba(57, 41, 29, .22)";
         ctx.fillRect(77, 493, 108, 4);
         ctx.fillStyle = palette.blue;
@@ -920,22 +920,35 @@
         const target = game.stars[selected];
         const currentAngle = game.ringAngles[selected];
         const error = Math.abs(currentAngle - target.targetBearing);
+        const selectedInHazard = Math.abs(currentAngle) >= INK_HAZARD_ANGLE;
+        const armedHazards = game.hazardTriggered.filter(triggered => !triggered).length;
+        const hazardStatus = selectedInHazard
+          ? (game.hazardTriggered[selected] ? `HAZARD SPENT · ${armedHazards} LEFT` : `INK HAZARD ACTIVE · ${armedHazards}/5`)
+          : armedHazards ? `INK HAZARDS ACTIVE · ${armedHazards}/5` : "INK HAZARDS SPENT";
+        text(hazardStatus, 312, 58, 12, selectedInHazard ? palette.red : palette.fadedInk, { spacing: .5 });
         const angleText = value => `${value > 0 ? "+" : ""}${Math.round(value)}°`;
         const stateText = game.lockedRings[selected] ? "ALIGNED · RECORDED"
           : leverSubmerged(selected) ? "LEVER SUBMERGED"
-          : Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? "INK HAZARD"
-          : error <= ALIGNMENT_TOLERANCE ? "ALIGNMENT READY" : `OFF BY ${Math.round(error)}°`;
-        const stateColor = !game.lockedRings[selected] && leverSubmerged(selected) ? palette.blue
-          : Math.abs(currentAngle) >= INK_HAZARD_ANGLE ? palette.red
-          : game.lockedRings[selected] || error <= ALIGNMENT_TOLERANCE
-          ? palette.blue : palette.red;
-        text(`RING ${selected + 1} / ${RING_SCALES.length} · ${ring.label} · ALT ${target.targetAltitude}° · TARGET ${angleText(target.targetBearing)} · CURRENT ${angleText(currentAngle)} · ${stateText}`,
+          : selectedInHazard ? (game.hazardTriggered[selected] ? "HAZARD SPENT" : "INK HAZARD")
+          : error <= ALIGNMENT_TOLERANCE ? "ALIGNMENT READY" : "MISALIGNED";
+        const stateColor = game.lockedRings[selected] || error <= ALIGNMENT_TOLERANCE
+          || leverSubmerged(selected) ? palette.blue : palette.red;
+        text(`RING ${selected + 1} / ${RING_SCALES.length} · ${ring.label} · ALT ${target.targetAltitude}° · TARGET ${angleText(target.targetBearing)} · CURRENT ${angleText(currentAngle)} · ERROR ${Math.round(error)}° · ${stateText}`,
           WIDTH / 2, 524, 12, stateColor);
         const showingFeedback = game.elapsed < game.feedbackUntil;
         const message = showingFeedback ? game.feedback
           : "Click stars to log · drag lever/ring · ← → rotate · ↑ ↓ select";
-        text(message, WIDTH / 2, 550, 11,
-          showingFeedback ? game.feedbackColor : palette.fadedInk, { italic: true });
+        if (showingFeedback) {
+          ctx.fillStyle = game.feedbackColor === palette.red
+            ? "rgba(141, 73, 55, .12)" : "rgba(99, 124, 128, .14)";
+          ctx.fillRect(240, 538, 480, 24);
+          ctx.strokeStyle = game.feedbackColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(240, 538, 480, 24);
+        }
+        text(message, WIDTH / 2, 550, showingFeedback ? 13 : 11,
+          showingFeedback ? game.feedbackColor : palette.fadedInk,
+          { italic: !showingFeedback, weight: showingFeedback ? "bold" : "normal" });
       }
 
       function drawEndState(won) {
